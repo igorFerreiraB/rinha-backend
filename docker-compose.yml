@@ -1,0 +1,75 @@
+version: "3.9"
+
+networks:
+  default:
+  payment-processor:
+    external: true
+services:
+  nginx:
+    image: nginx:1.25-alpine
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./app:/var/www/html:ro
+    ports:
+      - "9999:9999"
+    depends_on: [app1, app2]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.20"
+          memory: "32MB"
+    networks: [default]
+
+  app1:
+    build:
+      context: .
+      dockerfile: Dockerfile.php
+    environment:
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - PROCESSOR_DEFAULT=${PROCESSOR_DEFAULT:-http://payment-processor-default:8080}
+      - PROCESSOR_FALLBACK=${PROCESSOR_FALLBACK:-http://payment-processor-fallback:8080}
+      - HEALTH_TTL=${HEALTH_TTL:-5}
+      - CIRCUIT_TTL=${CIRCUIT_TTL:-3}
+      - CONNECT_TIMEOUT_MS=${CONNECT_TIMEOUT_MS:-50}
+      - TIMEOUT_MS=${TIMEOUT_MS:-1200}
+      - TZ=${TZ:-UTC}
+    volumes:
+      - ./app:/var/www/html:ro
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: "120MB"
+    networks: [default, payment-processor]
+
+  app2:
+    build:
+      context: .
+      dockerfile: Dockerfile.php
+    environment:
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - PROCESSOR_DEFAULT=${PROCESSOR_DEFAULT:-http://payment-processor-default:8080}
+      - PROCESSOR_FALLBACK=${PROCESSOR_FALLBACK:-http://payment-processor-fallback:8080}
+      - HEALTH_TTL=${HEALTH_TTL:-5}
+      - CIRCUIT_TTL=${CIRCUIT_TTL:-3}
+      - CONNECT_TIMEOUT_MS=${CONNECT_TIMEOUT_MS:-50}
+      - TIMEOUT_MS=${TIMEOUT_MS:-1200}
+      - TZ=${TZ:-UTC}
+    volumes:
+      - ./app:/var/www/html:ro
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: "120MB"
+    networks: [default, payment-processor]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "no"]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.20"
+          memory: "64MB"
+    networks: [default]
